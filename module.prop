@@ -1,0 +1,6 @@
+id=latency_fixer
+name=Zero Latency Kernel Optimizer
+version=v1.0
+version_code=1
+author=Anon & _
+description=Removes frame drops and reduces system latency.
