@@ -1,16 +1,63 @@
-name: Build Binary
+name: Build and Release
+
 on: [push]
+
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v4
+
       - name: Install Rust
         run: rustup update stable
-      - name: Compile
+
+      - name: Build Linux binary
         run: cargo build --release
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v3
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
-          name: latency-fixer-binary
-          path: target/release/latency-fixer
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android toolchain
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK and NDK
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Android binary
+        run: |
+          rustup target add aarch64-linux-android
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
+          cargo build --release --target aarch64-linux-android
+          mkdir -p app/src/main/assets
+          cp target/aarch64-linux-android/release/latency-fixer app/src/main/assets/latency-fixer
+
+      - name: Build unsigned APK
+        run: gradle --no-daemon :app:assembleRelease
+
+      - name: Prepare release asset
+        run: cp app/build/outputs/apk/release/app-release-unsigned.apk "zero-latency-${GITHUB_REF_NAME}-unsigned.apk"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: zero-latency-builds
+          path: |
+            target/release/latency-fixer
+            zero-latency-*-unsigned.apk
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "zero-latency-${GITHUB_REF_NAME}-unsigned.apk" --title "$GITHUB_REF_NAME" --generate-notes
