@@ -1,0 +1,7 @@
+[package]
+name = "latency-fixer"
+version = "0.1"
+edition = "2021"
+
+[dependencies]
+# Tidak butuh banyak library karena kita main di level system call
